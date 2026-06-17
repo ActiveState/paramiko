@@ -2,6 +2,21 @@
 Changelog
 =========
 
+- :release:`2.12.0.post1 <2026-06-17>`
+- :bug:`0 major` (ActiveState security backport) Address **CVE-2023-48795**
+  (a.k.a. the "Terrapin" prefix-truncation attack, GHSA-45x7-px36-x8w8) by
+  backporting upstream's "strict kex" mitigation from Paramiko 3.4.0. When both
+  peers advertise ``kex-strict-{c,s}-v00@openssh.com``, Paramiko now enforces
+  KEXINIT-first ordering, rejects out-of-order handshake messages (new
+  `~paramiko.ssh_exception.MessageOrderError`), and resets packet sequence
+  numbers after ``NEWKEYS``. New ``strict_kex`` (default on) and
+  ``packetizer_class`` kwargs were added to `~paramiko.transport.Transport`.
+- :bug:`0 major` (ActiveState security backport) Address **CVE-2026-44405**
+  (GHSA-r374-rxx8-8654, CWE-327) by removing SHA-1 (``ssh-rsa``) RSA signature
+  support: SHA-1 is no longer produced or accepted for RSA, and ``ssh-rsa`` is
+  no longer advertised/negotiated. RSA keys remain fully usable via the
+  ``rsa-sha2-256``/``rsa-sha2-512`` algorithms, and existing ``ssh-rsa`` keys
+  remain readable.
 - :release:`2.12.0 <2022-11-04>`
 - :feature:`2125` (also re: :issue:`2054`) Add a ``transport_factory`` kwarg to
   `SSHClient.connect <paramiko.client.SSHClient.connect>` for advanced
