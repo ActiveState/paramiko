@@ -172,6 +172,8 @@ class Transport(threading.Thread, ClosingContextManager):
         "hmac-md5-96",
     )
     # ~= HostKeyAlgorithms in OpenSSH land
+    # NOTE: "ssh-rsa" (RSA + SHA-1) removed re: CVE-2026-44405 / CWE-327. RSA
+    # keys are still usable via the rsa-sha2-256/512 algorithms below.
     _preferred_keys = (
         "ssh-ed25519",
         "ecdsa-sha2-nistp256",
@@ -179,10 +181,10 @@ class Transport(threading.Thread, ClosingContextManager):
         "ecdsa-sha2-nistp521",
         "rsa-sha2-512",
         "rsa-sha2-256",
-        "ssh-rsa",
         "ssh-dss",
     )
     # ~= PubKeyAcceptedAlgorithms
+    # NOTE: "ssh-rsa" (RSA + SHA-1) removed re: CVE-2026-44405 / CWE-327.
     _preferred_pubkeys = (
         "ssh-ed25519",
         "ecdsa-sha2-nistp256",
@@ -190,7 +192,6 @@ class Transport(threading.Thread, ClosingContextManager):
         "ecdsa-sha2-nistp521",
         "rsa-sha2-512",
         "rsa-sha2-256",
-        "ssh-rsa",
         "ssh-dss",
     )
     _preferred_kex = (
@@ -1345,10 +1346,11 @@ class Transport(threading.Thread, ClosingContextManager):
             # for its nameS plural, and just use that.
             # TODO: that could be used in a bunch of other spots too
             if isinstance(hostkey, RSAKey):
+                # NOTE: "ssh-rsa" (RSA + SHA-1) intentionally omitted re:
+                # CVE-2026-44405 / CWE-327.
                 self._preferred_keys = [
                     "rsa-sha2-512",
                     "rsa-sha2-256",
-                    "ssh-rsa",
                 ]
             else:
                 self._preferred_keys = [hostkey.get_name()]
