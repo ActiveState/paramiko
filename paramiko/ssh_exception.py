@@ -235,3 +235,13 @@ class ConfigParseError(SSHException):
     """
 
     pass
+
+
+class MessageOrderError(SSHException):
+    """
+    Out-of-order protocol messages were received, violating "strict kex" mode.
+
+    .. versionadded:: 2.12.0.post1
+    """
+
+    pass

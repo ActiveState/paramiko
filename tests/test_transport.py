@@ -1353,7 +1353,10 @@ class TestExtInfo(unittest.TestCase):
     def test_ext_info_handshake(self):
         with server() as (tc, _):
             kex = tc._get_latest_kex_init()
-            assert kex["kex_algo_list"][-1] == "ext-info-c"
+            # NOTE: this used to be an exact "is the last item" check, but the
+            # "strict kex" Terrapin (CVE-2023-48795) mitigation now also
+            # appends a pseudo-algorithm, so ext-info-c is no longer last.
+            assert "ext-info-c" in kex["kex_algo_list"]
             assert tc.server_extensions == {
                 "server-sig-algs": b"ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-rsa,ssh-dss"  # noqa
             }
