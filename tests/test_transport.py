@@ -61,7 +61,7 @@ from paramiko.common import (
 from paramiko.py3compat import bytes, byte_chr
 from paramiko.message import Message
 
-from .util import needs_builtin, _support, requires_sha1_signing, slow
+from .util import needs_builtin, _support, slow
 from .loop import LoopSocket
 
 
@@ -1289,13 +1289,10 @@ class TestSHA2SignatureKeyExchange(unittest.TestCase):
     # are new tests in test_pkey.py which use known signature blobs to prove
     # the SHA2 family was in fact used!
 
-    @requires_sha1_signing
-    def test_base_case_ssh_rsa_still_used_as_fallback(self):
-        # Prove that ssh-rsa is used if either, or both, participants have SHA2
-        # algorithms disabled
-        for which in ("init", "client_init", "server_init"):
-            with server(**{which: _disable_sha2}) as (tc, _):
-                assert tc.host_key_type == "ssh-rsa"
+    # NOTE: test_base_case_ssh_rsa_still_used_as_fallback removed re:
+    # CVE-2026-44405 / CWE-327 -- ssh-rsa (RSA + SHA-1) is no longer used as a
+    # fallback. With SHA-2 disabled on an RSA-only peer, negotiation now fails
+    # rather than silently downgrading to SHA-1.
 
     def test_kex_with_sha2_512(self):
         # It's the default!
@@ -1353,9 +1350,14 @@ class TestExtInfo(unittest.TestCase):
     def test_ext_info_handshake(self):
         with server() as (tc, _):
             kex = tc._get_latest_kex_init()
-            assert kex["kex_algo_list"][-1] == "ext-info-c"
+            # NOTE: this used to be an exact "is the last item" check, but the
+            # "strict kex" Terrapin (CVE-2023-48795) mitigation now also
+            # appends a pseudo-algorithm, so ext-info-c is no longer last.
+            assert "ext-info-c" in kex["kex_algo_list"]
+            # NOTE: "ssh-rsa" (RSA + SHA-1) removed from this list re:
+            # CVE-2026-44405 / CWE-327.
             assert tc.server_extensions == {
-                "server-sig-algs": b"ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-rsa,ssh-dss"  # noqa
+                "server-sig-algs": b"ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-dss"  # noqa
             }
 
     def test_client_uses_server_sig_algs_for_pubkey_auth(self):
@@ -1391,6 +1393,11 @@ class TestSHA2SignaturePubkeys(unittest.TestCase):
             assert "no RSA pubkey algorithms" in str(err)
 
     def test_client_sha2_disabled_server_sha1_disabled_no_match(self):
+        # NOTE: re: CVE-2026-44405 / CWE-327 -- ssh-rsa (SHA-1) is gone, so
+        # disabling the SHA-2 RSA pubkey algos now leaves the client with no
+        # usable RSA pubkey algorithm at all (rather than silently falling back
+        # to ssh-rsa and then mismatching). Hence an explicit configuration
+        # error rather than an authentication failure.
         privkey = RSAKey.from_private_key_file(_support("test_rsa.key"))
         with server(
             pubkeys=[privkey],
@@ -1399,7 +1406,8 @@ class TestSHA2SignaturePubkeys(unittest.TestCase):
             server_init=_disable_sha1_pubkey,
             catch_error=True,
         ) as (tc, ts, err):
-            assert isinstance(err, AuthenticationException)
+            assert isinstance(err, SSHException)
+            assert "no RSA pubkey algorithms" in str(err)
 
     def test_client_sha1_disabled_server_sha2_disabled_no_match(self):
         privkey = RSAKey.from_private_key_file(_support("test_rsa.key"))
@@ -1412,16 +1420,9 @@ class TestSHA2SignaturePubkeys(unittest.TestCase):
         ) as (tc, ts, err):
             assert isinstance(err, AuthenticationException)
 
-    @requires_sha1_signing
-    def test_ssh_rsa_still_used_when_sha2_disabled(self):
-        privkey = RSAKey.from_private_key_file(_support("test_rsa.key"))
-        # NOTE: this works because key obj comparison uses public bytes
-        # TODO: would be nice for PKey to grow a legit "give me another obj of
-        # same class but just the public bits" using asbytes()
-        with server(
-            pubkeys=[privkey], connect=dict(pkey=privkey), init=_disable_sha2
-        ) as (tc, _):
-            assert tc.is_authenticated()
+    # NOTE: test_ssh_rsa_still_used_when_sha2_disabled removed re:
+    # CVE-2026-44405 / CWE-327 -- there is no longer an ssh-rsa (SHA-1)
+    # fallback for pubkey auth.
 
     def test_sha2_512(self):
         privkey = RSAKey.from_private_key_file(_support("test_rsa.key"))

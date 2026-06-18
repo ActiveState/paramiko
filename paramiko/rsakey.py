@@ -38,8 +38,6 @@ class RSAKey(PKey):
     """
 
     HASHES = {
-        "ssh-rsa": hashes.SHA1,
-        "ssh-rsa-cert-v01@openssh.com": hashes.SHA1,
         "rsa-sha2-256": hashes.SHA256,
         "rsa-sha2-256-cert-v01@openssh.com": hashes.SHA256,
         "rsa-sha2-512": hashes.SHA512,
@@ -122,7 +120,12 @@ class RSAKey(PKey):
     def can_sign(self):
         return isinstance(self.key, rsa.RSAPrivateKey)
 
-    def sign_ssh_data(self, data, algorithm="ssh-rsa"):
+    def sign_ssh_data(self, data, algorithm="rsa-sha2-512"):
+        # NOTE: the default used to be "ssh-rsa" (RSA + SHA-1). SHA-1 RSA
+        # signatures are no longer produced (CVE-2026-44405 / CWE-327); the
+        # default is now the strongest supported SHA-2 variant. In practice
+        # callers (kex host-key signing, pubkey auth) always pass the
+        # negotiated algorithm explicitly.
         sig = self.key.sign(
             data,
             padding=padding.PKCS1v15(),
