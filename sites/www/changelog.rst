@@ -2,6 +2,13 @@
 Changelog
 =========
 
+- :release:`2.12.0.post2 <2026-12-08>`
+- :bug:`0 major` (ActiveState) Fix ``Signature verification (ssh-rsa)
+  failed`` when `~paramiko.client.SSHClient` connects to a server whose RSA
+  host key is in ``known_hosts`` and that still offers ``ssh-rsa`` (for
+  example OpenSSH 8.2). The 2.12.0.post1 SHA-1 removal no longer accepted the
+  SHA-1 signature, but the client still asked for it. A known ``ssh-rsa`` key
+  now negotiates ``rsa-sha2-512`` or ``rsa-sha2-256``, as upstream does.
 - :release:`2.12.0.post1 <2026-06-17>`
 - :bug:`0 major` (ActiveState security backport) Address **CVE-2023-48795**
   (a.k.a. the "Terrapin" prefix-truncation attack, GHSA-45x7-px36-x8w8) by
