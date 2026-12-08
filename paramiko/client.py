@@ -415,6 +415,22 @@ class SSHClient(ClosingContextManager):
         if our_server_keys is not None:
             keytype = our_server_keys.keys()[0]
             sec_opts = t.get_security_options()
+            # An RSA host key is stored in known_hosts as "ssh-rsa", but that
+            # name is also the SHA-1 signature algorithm, which is no longer
+            # supported (CVE-2026-44405). Prefer the SHA-2 signature algorithm
+            # for the same key, as upstream commit a448945 does.
+            # Check the algorithms left after disabled_algorithms is applied.
+            if keytype == "ssh-rsa":
+                if "rsa-sha2-512" in t.preferred_keys:
+                    keytype = "rsa-sha2-512"
+                elif "rsa-sha2-256" in t.preferred_keys:
+                    keytype = "rsa-sha2-256"
+                else:
+                    raise SSHException(
+                        "Known host key for {} is RSA, but no SHA-2 RSA "
+                        "host key algorithm (rsa-sha2-512, rsa-sha2-256) "
+                        "is enabled".format(server_hostkey_name)
+                    )
             other_types = [x for x in sec_opts.key_types if x != keytype]
             sec_opts.key_types = [keytype] + other_types
 

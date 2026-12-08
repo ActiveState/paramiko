@@ -25,10 +25,13 @@ still be *readable*; we only refuse to produce or accept SHA-1 RSA signatures
 and no longer advertise/negotiate the ssh-rsa algorithm.
 """
 
+import socket
 import threading
 import unittest
 
-from paramiko import RSAKey, Transport
+from mock import patch
+
+from paramiko import RSAKey, SSHClient, SSHException, Transport
 from paramiko.message import Message
 
 from .util import _support
@@ -116,6 +119,79 @@ class RSASHA1RemovalTest(unittest.TestCase):
         # The negotiated RSA host-key algorithm must be a SHA-2 variant.
         self.assertIn(ts.host_key_type, ("rsa-sha2-256", "rsa-sha2-512"))
         self.assertNotEqual(ts.host_key_type, "ssh-rsa")
+
+
+class _Captured(Exception):
+    pass
+
+
+class KnownHostsSSHRSATest(unittest.TestCase):
+    """
+    known_hosts stores an RSA host key under the name "ssh-rsa". SSHClient
+    moves the known key's type to the front of the host key algorithms, so
+    without a mapping it negotiates "ssh-rsa" (SHA-1) with any server that
+    still offers it, then fails with "Signature verification (ssh-rsa)
+    failed" because SHA-1 RSA signatures are no longer accepted.
+    """
+
+    def setUp(self):
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(1)
+        self.port = self.listener.getsockname()[1]
+        self.client = SSHClient()
+        self.key = RSAKey(data=RSAKey.from_private_key_file(
+            _support("test_rsa.key")).asbytes())
+        self.client.get_host_keys().add(
+            "[127.0.0.1]:{}".format(self.port), "ssh-rsa", self.key
+        )
+
+    def tearDown(self):
+        self.client.close()
+        self.listener.close()
+
+    def _host_key_algorithms(self, disabled_algorithms=None):
+        seen = {}
+
+        def capture(transport, timeout=None):
+            seen["keys"] = list(transport._preferred_keys)
+            raise _Captured()
+
+        with patch.object(Transport, "start_client", capture):
+            with self.assertRaises(_Captured):
+                self.client.connect(
+                    "127.0.0.1",
+                    port=self.port,
+                    look_for_keys=False,
+                    allow_agent=False,
+                    disabled_algorithms=disabled_algorithms,
+                )
+        return seen["keys"]
+
+    def test_known_ssh_rsa_key_prefers_sha2_algorithm(self):
+        keys = self._host_key_algorithms()
+        self.assertEqual(keys[0], "rsa-sha2-512")
+        self.assertNotIn("ssh-rsa", keys)
+
+    def test_known_ssh_rsa_key_falls_back_to_sha256(self):
+        keys = self._host_key_algorithms(
+            disabled_algorithms={"keys": ["rsa-sha2-512"]}
+        )
+        self.assertEqual(keys[0], "rsa-sha2-256")
+        self.assertNotIn("ssh-rsa", keys)
+
+    def test_known_ssh_rsa_key_without_sha2_raises(self):
+        with self.assertRaises(SSHException) as cm:
+            self.client.connect(
+                "127.0.0.1",
+                port=self.port,
+                look_for_keys=False,
+                allow_agent=False,
+                disabled_algorithms={
+                    "keys": ["rsa-sha2-512", "rsa-sha2-256"]
+                },
+            )
+        self.assertIn("no SHA-2 RSA host key algorithm", str(cm.exception))
 
 
 if __name__ == "__main__":
